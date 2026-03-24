@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Vault</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          bg:      '#0f0d0b',
+          panel:   '#161210',
+          card:    '#1c1714',
+          border:  '#2e2420',
+          accent:  '#c8a97e',
+          accent2: '#a07850',
+          danger:  '#c0614a',
+          muted:   '#5a4a3a',
+          success: '#7aad6a',
+          ink:     '#e8ddd0',
+        },
+        fontFamily: {
+          mono:    ['"JetBrains Mono"', 'monospace'],
+          display: ['"Bebas Neue"', 'sans-serif'],
+        },
+        keyframes: {
+          slideIn: {
+            '0%':   { opacity: '0', transform: 'translateY(10px)' },
+            '100%': { opacity: '1', transform: 'translateY(0)' },
+          },
+        },
+        animation: {
+          slideIn: 'slideIn 0.25s ease-out',
+        },
+      },
+    },
+  }
+</script>
+<style>
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(200,169,126,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,169,126,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(10,7,4,0.55) 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .btn-master::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 60%);
+  }
+  textarea { resize: vertical; }
+  textarea::-webkit-scrollbar       { width: 6px; }
+  textarea::-webkit-scrollbar-track { background: transparent; }
+  textarea::-webkit-scrollbar-thumb { background: #2e2420; border-radius: 3px; }
+  input:focus, textarea:focus { outline: none; box-shadow: none; }
+  .slot-title::placeholder { color: #5a4a3a; }
+  textarea::placeholder    { color: #5a4a3a; opacity: 0.6; }
+  #toast { transition: opacity 0.2s, transform 0.2s; }
+  #toast.show  { opacity: 1 !important; transform: translateX(-50%) translateY(0) !important; }
+  #toast.error { border-color: #c0614a !important; color: #c0614a !important; }
+  .vault-card:focus-within { border-color: #4a3828; }
+</style>
+</head>
+
+<body class="bg-bg text-ink font-mono min-h-screen pb-16">
+
+  <!-- ── Header ── -->
+  <header class="sticky top-0 z-50 flex flex-wrap items-center gap-5 px-7 py-4 border-b border-border"
+          style="background: rgba(15,13,11,0.93); backdrop-filter: blur(14px);">
+
+    <div class="flex items-center gap-3 shrink-0">
+      <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQjB6R6sRd_mRvY5DGsue7rFNrklKcWQuBN5w&s" alt="Code Vault Logo" class="w-10">
+      <div class="font-display text-[32px] leading-none tracking-widest text-accent">
+        CODE<em class="not-italic text-accent2">&amp;</em>VAULT
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 ml-auto">
+      <button id="masterBtn" onclick="copyAll()"
+        class="btn-master relative overflow-hidden bg-accent text-bg font-mono font-bold text-[13px] uppercase tracking-widest px-6 py-3 rounded cursor-pointer transition-all duration-150
+               hover:-translate-y-px hover:shadow-[0_4px_28px_rgba(200,169,126,0.3)] hover:bg-[#dfc090]
+               active:translate-y-0">
+         Copy All Slots
+      </button>
+      <button onclick="addSlot()"
+        class="bg-transparent text-accent2 border border-accent2 font-mono font-bold text-[11px] uppercase tracking-widest px-4 py-3 rounded cursor-pointer transition-all duration-150
+               hover:bg-accent2/10 hover:-translate-y-px">
+        + Add Slot
+      </button>
+    </div>
+  </header>
+
+  <!-- ── Main ── -->
+  <main class="relative z-10 max-w-[1100px] mx-auto px-5 py-7 flex flex-col gap-4">
+
+    <!-- Meta bar -->
+    <div class="flex items-center gap-2 text-[10px] text-muted uppercase tracking-[0.12em]">
+      <span class="text-accent" id="slotCount">0</span> slots
+      &nbsp;·&nbsp;
+      <span class="text-accent" id="totalChars">0</span> total chars
+      &nbsp;·&nbsp; auto-saved to local storage
+    </div>
+
+    <!-- Empty state -->
+    <div id="empty" class="hidden text-center py-16 px-5 text-muted text-xs uppercase tracking-[0.08em] leading-loose">
+      <span class="block font-display text-[52px] text-[#241c16] tracking-[4px] mb-2">EMPTY VAULT</span>
+      Hit <strong class="text-accent2">+ ADD SLOT</strong> to create your first code slot
+    </div>
+
+    <div id="slots" class="flex flex-col gap-4"></div>
+  </main>
+
+  <input type="file" id="fileInput" accept="*/*" class="hidden">
+
+  <!-- Toast -->
+  <div id="toast"
+       class="fixed bottom-7 left-1/2 -translate-x-1/2 translate-y-4
+              bg-card border border-accent text-accent
+              font-mono font-bold text-[11px] uppercase tracking-[0.12em]
+              px-5 py-2.5 rounded z-[9999] pointer-events-none whitespace-nowrap opacity-0">
+  </div>
+
+<script>
+  const STORAGE_KEY = 'codevault_v1';
+  let slots = [];
+  let activeUploadId = null;
+  let toastTimer, btnTimers = {};
+
+  function save() {
+    const data = slots.map(s => ({
+      id:    s.id,
+      title: document.getElementById('title-' + s.id)?.value || s.title,
+      body:  document.getElementById('body-'  + s.id)?.value || s.body,
+    }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    updateMeta();
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) { JSON.parse(raw).forEach(d => addSlot(d.title, d.body, d.id)); return; }
+    } catch(e) {}
+    addSlot('Header / HTML', '<!-- Paste your HTML here -->\n');
+    addSlot('Main Script',   '// Paste your JS here\n');
+    addSlot('Stylesheet',    '/* Paste your CSS here */\n');
+  }
+
+  let _id = Date.now();
+  function addSlot(title = '', body = '', id = null) {
+    id = id || (_id++);
+    slots.push({ id, title, body });
+    renderSlot(id, title, body);
+    save();
+    updateEmpty();
+  }
+
+  function renderSlot(id, title, body) {
+    const container = document.getElementById('slots');
+    const card = document.createElement('div');
+    card.id        = 'card-' + id;
+    card.className = 'vault-card bg-card border border-border rounded overflow-hidden transition-colors duration-200 animate-slideIn';
+    const idx = slots.findIndex(s => s.id === id) + 1;
+
+    card.innerHTML = `
+      <div class="flex items-center gap-2.5 px-3.5 py-2.5 bg-panel border-b border-border">
+        <span class="slot-index font-display text-lg text-muted leading-none min-w-[22px] shrink-0">
+          ${String(idx).padStart(2,'0')}
+        </span>
+        <input id="title-${id}"
+               class="slot-title flex-1 min-w-0 bg-transparent border-none font-mono font-bold text-xs text-ink tracking-[0.05em]"
+               placeholder="Slot name…"
+               value="${escHtml(title)}"
+               oninput="save()">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="triggerUpload(${id})"
+            class="bg-transparent text-muted border border-border font-mono font-bold text-[10px] uppercase tracking-widest px-3.5 py-1.5 rounded cursor-pointer transition-all duration-150
+                   hover:text-ink hover:border-muted">
+            ⬆ Upload
+          </button>
+          <button id="sbtn-${id}" onclick="saveSlotText(${id})"
+            class="bg-transparent text-accent2 border border-accent2 font-mono font-bold text-[10px] uppercase tracking-widest px-3.5 py-1.5 rounded cursor-pointer transition-all duration-150
+                   hover:bg-accent2/10">
+            ↓ Save
+          </button>
+          <button id="cbtn-${id}" onclick="copySlot(${id})"
+            class="bg-transparent text-accent border border-accent font-mono font-bold text-[10px] uppercase tracking-widest px-3.5 py-1.5 rounded cursor-pointer transition-all duration-150
+                   hover:bg-accent/10">
+            Copy
+          </button>
+          <button onclick="deleteSlot(${id})" title="Delete"
+            class="bg-transparent text-muted border border-transparent font-mono font-bold text-sm leading-none px-2.5 py-1.5 rounded cursor-pointer transition-all duration-150
+                   hover:text-danger hover:border-danger hover:bg-danger/[0.08]">
+            ✕
+          </button>
+        </div>
+      </div>
+      <div class="relative">
+        <textarea id="body-${id}"
+          class="w-full min-h-[160px] bg-card text-ink font-mono text-[12.5px] leading-[1.65] border-none p-3.5"
+          style="caret-color:#c8a97e; tab-size:2;"
+          placeholder="Paste your code here…"
+          oninput="save(); updateCharCount(${id})"
+        >${escHtml(body)}</textarea>
+        <div id="cc-${id}"
+             class="absolute bottom-1.5 right-2.5 text-[10px] text-muted pointer-events-none tracking-[0.05em]">
+          0 ch
+        </div>
+      </div>
+    `;
+
+    container.appendChild(card);
+    updateCharCount(id);
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function deleteSlot(id) {
+    slots = slots.filter(s => s.id !== id);
+    const card = document.getElementById('card-' + id);
+    card.style.opacity = '0'; card.style.transform = 'scale(0.97)'; card.style.transition = 'all 0.2s';
+    setTimeout(() => { card.remove(); reIndexSlots(); save(); updateEmpty(); }, 200);
+  }
+
+  function reIndexSlots() {
+    slots.forEach((s, i) => {
+      const el = document.querySelector('#card-' + s.id + ' .slot-index');
+      if (el) el.textContent = String(i + 1).padStart(2, '0');
+    });
+  }
+
+  async function copySlot(id) {
+    const text = document.getElementById('body-' + id)?.value || '';
+    const btn  = document.getElementById('cbtn-' + id);
+    await writeClipboard(text);
+    flashBtn(btn, 'Copied ✓', 1800, 'text-success border-success pointer-events-none', 'text-accent border-accent');
+    toast('Slot copied!');
+  }
+
+  function saveSlotText(id) {
+    const text  = document.getElementById('body-'  + id)?.value || '';
+    const title = document.getElementById('title-' + id)?.value || ('slot-' + id);
+    const btn   = document.getElementById('sbtn-' + id);
+
+    if (!text.trim()) { toast('Slot is empty — nothing to save!', true); return; }
+
+    // Derive a sensible filename from the slot title
+    const safeName = title.trim().replace(/[^a-z0-9_\-. ]/gi, '').replace(/\s+/g, '_') || ('slot-' + id);
+    const filename  = safeName.endsWith('.txt') ? safeName : safeName + '.txt';
+
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    flashBtn(btn, 'Saved ✓', 1800, 'text-success border-success pointer-events-none', 'text-accent2 border-accent2');
+    toast(`"${filename}" saved!`);
+  }
+
+  async function copyAll() {
+    const parts = slots.map(s => {
+      const title = document.getElementById('title-' + s.id)?.value || 'Slot';
+      const body  = document.getElementById('body-'  + s.id)?.value || '';
+      return `/* ── ${title} ── */\n${body}`;
+    });
+    if (!parts.length) { toast('No slots to copy!', true); return; }
+    await writeClipboard(parts.join('\n\n'));
+    const btn = document.getElementById('masterBtn');
+    flashBtn(btn, '✓ All Copied!', 2000, 'bg-success pointer-events-none', 'bg-accent');
+    toast(`${slots.length} slot${slots.length > 1 ? 's' : ''} merged & copied!`);
+  }
+
+  function triggerUpload(id) {
+    activeUploadId = id;
+    document.getElementById('fileInput').click();
+  }
+
+  document.getElementById('fileInput').addEventListener('change', function() {
+    const file = this.files[0];
+    if (!file || activeUploadId === null) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const ta = document.getElementById('body-' + activeUploadId);
+      if (ta) {
+        ta.value = e.target.result;
+        const titleEl = document.getElementById('title-' + activeUploadId);
+        if (titleEl && !titleEl.value) titleEl.value = file.name;
+        updateCharCount(activeUploadId);
+        save();
+        toast(`"${file.name}" loaded`);
+      }
+    };
+    reader.readAsText(file);
+    this.value = ''; activeUploadId = null;
+  });
+
+  async function writeClipboard(text) {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    }
+  }
+
+  function flashBtn(btn, label, dur, addCls, removeCls) {
+    const orig = btn.textContent;
+    btn.textContent = label;
+    removeCls?.split(' ').forEach(c => btn.classList.remove(c));
+    addCls?.split(' ').forEach(c => btn.classList.add(c));
+    clearTimeout(btnTimers[btn.id]);
+    btnTimers[btn.id] = setTimeout(() => {
+      btn.textContent = orig;
+      addCls?.split(' ').forEach(c => btn.classList.remove(c));
+      removeCls?.split(' ').forEach(c => btn.classList.add(c));
+    }, dur);
+  }
+
+  function updateCharCount(id) {
+    const ta = document.getElementById('body-' + id);
+    const cc = document.getElementById('cc-'   + id);
+    if (ta && cc) cc.textContent = ta.value.length.toLocaleString() + ' ch';
+    updateMeta();
+  }
+
+  function updateMeta() {
+    document.getElementById('slotCount').textContent = slots.length;
+    let total = 0;
+    slots.forEach(s => { const ta = document.getElementById('body-' + s.id); if (ta) total += ta.value.length; });
+    document.getElementById('totalChars').textContent = total.toLocaleString();
+  }
+
+  function updateEmpty() {
+    const empty = document.getElementById('empty');
+    empty.classList.toggle('hidden', slots.length > 0);
+    empty.classList.toggle('block',  slots.length === 0);
+  }
+
+  function toast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = el.className.replace(/\bshow\b/g,'').replace(/\berror\b/g,'').trim();
+    el.classList.add('show');
+    if (isError) el.classList.add('error');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show','error'), 2200);
+  }
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'a') { e.preventDefault(); copyAll(); }
+  });
+
+  load();
+</script>
+</body>
+</html>
